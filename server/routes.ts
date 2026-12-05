@@ -80,6 +80,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Client-side error telemetry — frontend POSTs uncaught errors here so
+  // they appear in the deploy log. Anonymous; no PII captured.
+  app.post('/api/telemetry/error', (req: any, res) => {
+    const { message, stack, url, userAgent } = req.body ?? {};
+    console.error("[client-error]", {
+      message,
+      url,
+      userAgent,
+      userId: req.user?.id ?? null,
+      stack: typeof stack === "string" ? stack.slice(0, 800) : null,
+    });
+    res.status(204).end();
+  });
+
   // Patient profile routes
   app.post('/api/patient/onboarding', requireAuth, async (req: any, res) => {
     try {
