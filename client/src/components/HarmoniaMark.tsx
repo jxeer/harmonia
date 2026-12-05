@@ -3,7 +3,7 @@
 export function HarmoniaMark({ className = "w-7 h-7" }: { className?: string }) {
   return (
     <img
-      src="/src/assets/harmonia-logo.svg"
+      src="/harmonia-logo.svg"
       alt="Harmonia"
       className={className}
       aria-hidden="true"

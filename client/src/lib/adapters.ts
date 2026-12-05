@@ -65,19 +65,19 @@ export function adaptProvider(
 // Real photos will come from profileImageUrl once providers upload them.
 function fallbackAvatarFor(first: string, last: string): string {
   const name = `${first} ${last}`.toLowerCase();
-  if (name.includes("priya")) return "/src/assets/images/provider_priya_sharma_1796451618021.jpg";
-  if (name.includes("marcus")) return "/src/assets/images/provider_marcus_johnson_1796451618580.jpg";
-  if (name.includes("carlos")) return "/src/assets/images/provider_carlos_mendoza_1796451618555.jpg";
-  if (name.includes("meiling")) return "/src/assets/images/provider_meiling_chen_1796451618218.jpg";
+  if (name.includes("priya")) return "/images/provider_priya_sharma_1796451618021.jpg";
+  if (name.includes("marcus")) return "/images/provider_marcus_johnson_1796451618580.jpg";
+  if (name.includes("carlos")) return "/images/provider_carlos_mendoza_1796451618555.jpg";
+  if (name.includes("meiling")) return "/images/provider_meiling_chen_1796451618218.jpg";
   if (name.includes("amara") || name.includes("amelia"))
-    return "/src/assets/images/provider_amara_okafor_1796451617888.jpg";
+    return "/images/provider_amara_okafor_1796451617888.jpg";
   // Stable default per name hash so the same provider always gets the same fallback
   const pool = [
-    "/src/assets/images/provider_amara_okafor_1796451617888.jpg",
-    "/src/assets/images/provider_priya_sharma_1796451618021.jpg",
-    "/src/assets/images/provider_meiling_chen_1796451618218.jpg",
-    "/src/assets/images/provider_carlos_mendoza_1796451618555.jpg",
-    "/src/assets/images/provider_marcus_johnson_1796451618580.jpg",
+    "/images/provider_amara_okafor_1796451617888.jpg",
+    "/images/provider_priya_sharma_1796451618021.jpg",
+    "/images/provider_meiling_chen_1796451618218.jpg",
+    "/images/provider_carlos_mendoza_1796451618555.jpg",
+    "/images/provider_marcus_johnson_1796451618580.jpg",
   ];
   const idx = simpleHash(name) % pool.length;
   return pool[idx];

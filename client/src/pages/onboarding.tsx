@@ -16,7 +16,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { Heart, Users, Stethoscope, ArrowRight, ArrowLeft } from "lucide-react";
 import { insertPatientProfileSchema, insertProviderProfileSchema } from "@shared/schema";
 import { z } from "zod";
-import harmoniaLogo from "/src/assets/harmonia-logo.svg";
+import harmoniaLogo from "/harmonia-logo.svg";
 
 type Step = 1 | 2 | 3;
 

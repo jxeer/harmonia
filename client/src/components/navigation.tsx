@@ -15,7 +15,7 @@ import {
   LogOut,
   ChevronDown,
 } from "lucide-react";
-import harmoniaLogo from "/src/assets/harmonia-logo.svg";
+import harmoniaLogo from "/harmonia-logo.svg";
 
 export default function Navigation() {
   const { user, isAuthenticated } = useAuth();
