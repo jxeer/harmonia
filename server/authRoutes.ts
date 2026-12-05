@@ -110,7 +110,7 @@ router.get('/user', requireAuth, async (req, res) => {
 
   // Logout — accept any method so direct navigation (window.location.href
   // = "/api/auth/logout") works. After destroying the session, redirect to
-  // /login so the browser lands somewhere useful.
+  // / (the public landing page).
   router.all('/logout', (req, res) => {
     req.session.destroy((err) => {
       if (err) {
@@ -121,7 +121,7 @@ router.get('/user', requireAuth, async (req, res) => {
       if (req.method === "POST") {
         return res.json({ message: "Logged out successfully" });
       }
-      res.redirect("/login");
+      res.redirect("/");
     });
   });
 
