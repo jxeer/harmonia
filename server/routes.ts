@@ -244,6 +244,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // CSV export of the patient's own health journal entries. Useful for
+  // sharing a snapshot with a non-Harmonia clinician.
+  app.get('/api/health-journal/export.csv', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      const patientProfile = await storage.getPatientProfile(userId);
+      if (!patientProfile) {
+        return res.status(404).json({ message: "Patient profile not found" });
+      }
+
+      const entries = await storage.getHealthJournalEntries(patientProfile.id);
+
+      const headers = [
+        "date",
+        "blood_pressure_systolic",
+        "blood_pressure_diastolic",
+        "blood_glucose",
+        "weight",
+        "weight_unit",
+        "mood",
+        "sleep_hours",
+        "sleep_quality",
+        "physical_activity",
+        "traditional_practices",
+        "community_connection",
+        "notes",
+      ];
+
+      const escape = (v: unknown) => {
+        if (v === null || v === undefined) return "";
+        const s = String(v);
+        // RFC 4180: wrap in quotes if the value contains a comma, quote, or newline.
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+
+      const lines = [headers.join(",")];
+      for (const e of entries) {
+        lines.push([
+          e.entryDate instanceof Date ? e.entryDate.toISOString() : e.entryDate,
+          e.bloodPressureSystolic,
+          e.bloodPressureDiastolic,
+          e.bloodGlucose,
+          e.weight,
+          e.weightUnit,
+          e.mood,
+          e.sleepHours,
+          e.sleepQuality,
+          e.physicalActivity,
+          e.traditionalPractices,
+          e.communityConnection,
+          e.notes,
+        ].map(escape).join(","));
+      }
+
+      const filename = `harmonia-health-journal-${new Date().toISOString().slice(0, 10)}.csv`;
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(lines.join("\n"));
+    } catch (error) {
+      console.error("Error exporting health journal CSV:", error);
+      res.status(500).json({ message: "Failed to export health journal" });
+    }
+  });
+
   // GET /api/health-journal/patient/:id — provider-only, must have active
   // care_relationship with the patient. Returns the patient's journal entries
   // so the provider can render trend charts.
