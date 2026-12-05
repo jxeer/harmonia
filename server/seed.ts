@@ -25,6 +25,7 @@ async function main() {
       { email: "priya@example.com", first: "Priya", last: "Sharma", role: "provider" },
       { email: "marcus@example.com", first: "Marcus", last: "Johnson", role: "provider" },
       { email: "amelia@example.com", first: "Amelia", last: "Rodriguez", role: "provider" },
+      { email: "admin@example.com", first: "Harmonia", last: "Admin", role: "admin" },
     ];
 
     for (const u of users) {
