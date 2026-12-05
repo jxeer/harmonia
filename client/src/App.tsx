@@ -1,10 +1,12 @@
 import { Switch, Route, useLocation } from "wouter";
+import { useEffect } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { connectWs, disconnectWs } from "@/lib/ws";
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
@@ -37,6 +39,17 @@ function PublicRoutes() {
 
 function Router() {
   const { isAuthenticated, isLoading, user } = useAuth();
+
+  // Open the WebSocket once we know the user is authenticated. The
+  // server reads userId from the session cookie on upgrade, so no
+  // client-side handshake is required.
+  useEffect(() => {
+    if (isAuthenticated) {
+      connectWs(queryClient);
+      return () => disconnectWs();
+    }
+    return undefined;
+  }, [isAuthenticated]);
 
   if (isLoading) {
     return (
