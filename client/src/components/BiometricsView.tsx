@@ -8,6 +8,7 @@ import {
   Search,
   Upload,
 } from 'lucide-react';
+import {useToast} from '@/hooks/use-toast';
 import {SAMPLE_GLUCOMETER_CSV} from '../data/mockClinicalData';
 import {BiometricCategory, BiometricReading, BiometricStatus} from '../types/harmonia';
 
@@ -137,6 +138,7 @@ export function BiometricsView({
   const [activePointId, setActivePointId] = useState<string | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const {toast} = useToast();
 
   const glucoseSeries = useMemo(
     () =>
