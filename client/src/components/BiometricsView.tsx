@@ -315,6 +315,14 @@ export function BiometricsView({
           </button>
           <button
             type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm font-medium text-[#562033] bg-[#F4E7EB] hover:bg-[#EAD5DC] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            Export CSV
+          </button>
+          <button
+            type="button"
             onClick={handleLoadSampleCsv}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm font-medium text-[#562033] bg-[#F4E7EB] hover:bg-[#EAD5DC] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
