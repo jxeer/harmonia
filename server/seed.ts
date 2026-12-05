@@ -37,11 +37,12 @@ async function main() {
     }
 
     // Patient profile for test user
+    // user_id is FK but not UNIQUE — use WHERE NOT EXISTS instead of ON CONFLICT
     await client.query(
       `INSERT INTO patient_profiles (user_id, gender, cultural_background, primary_language, created_at, updated_at)
        SELECT id, 'female', 'South Asian', 'English', NOW(), NOW()
        FROM users WHERE email = 'test@example.com'
-       ON CONFLICT (user_id) DO NOTHING`
+         AND NOT EXISTS (SELECT 1 FROM patient_profiles WHERE user_id = users.id)`
     );
 
     // Provider profiles
@@ -96,7 +97,7 @@ async function main() {
          )
          SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'premium', true, NOW(), NOW()
          FROM users WHERE email = $1
-         ON CONFLICT (user_id) DO NOTHING`,
+           AND NOT EXISTS (SELECT 1 FROM provider_profiles WHERE user_id = users.id)`,
         [
           p.email,
           p.specialty,
