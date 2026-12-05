@@ -152,9 +152,9 @@ export default function MedicalRecords() {
                          record.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          record.provider?.user?.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          record.provider?.user?.lastName.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesType = filterType === "" || record.recordType === filterType;
-    
+
+    const matchesType = filterType === "all" || filterType === "" || record.recordType === filterType;
+
     return matchesSearch && matchesType;
   });
 
@@ -325,7 +325,7 @@ export default function MedicalRecords() {
                   <SelectValue placeholder="All Record Types" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All Record Types</SelectItem>
+                  <SelectItem value="all">All Record Types</SelectItem>
                   {recordTypes.map((type) => (
                     <SelectItem key={type.value} value={type.value}>
                       {type.label}

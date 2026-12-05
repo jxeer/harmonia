@@ -1,64 +1,66 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
 import Signup from "@/pages/signup";
-import Home from "@/pages/home";
+import { PortalShell } from "@/components/portal-shell";
 import Onboarding from "@/pages/onboarding";
-import Providers from "@/pages/providers";
-import HealthJournal from "@/pages/health-journal";
-import MedicalRecords from "@/pages/medical-records";
-import Appointments from "@/pages/appointments";
-import Messages from "@/pages/messages";
 import ProviderDashboard from "@/pages/provider-dashboard";
 import AdminDashboard from "@/pages/admin-dashboard";
+import PatientReadings from "@/pages/patient-readings";
+
+function AuthenticatedRoutes() {
+  const { user } = useAuth();
+  if (!user?.isOnboarded && user?.role !== "provider" && user?.role !== "admin") {
+    return <Onboarding />;
+  }
+  return <PortalShell />;
+}
+
+function PublicRoutes() {
+  return (
+    <Switch>
+      <Route path="/" component={Landing} />
+      <Route path="/login" component={Login} />
+      <Route path="/signup" component={Signup} />
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
 
 function Router() {
   const { isAuthenticated, isLoading, user } = useAuth();
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-cream via-soft-yellow to-warm-orange-light">
-        <div className="bg-white rounded-3xl p-8 shadow-2xl">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-golden mx-auto"></div>
-          <p className="text-golden-dark font-medium mt-4">Loading Harmonia...</p>
+      <div className="min-h-screen flex items-center justify-center bg-[#F4EDE6]">
+        <div className="bg-[#FFFCF9] rounded-3xl p-8 shadow-[0_16px_40px_-12px_rgba(31,24,26,0.18)]">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#6E2B42] mx-auto" />
+          <p className="text-[#5C5053] font-medium mt-4">Loading Harmonia...</p>
         </div>
       </div>
     );
   }
 
+  if (!isAuthenticated) {
+    return <PublicRoutes />;
+  }
+
   return (
     <Switch>
-      {!isAuthenticated ? (
-        <>
-          <Route path="/" component={Landing} />
-          <Route path="/login" component={Login} />
-          <Route path="/signup" component={Signup} />
-        </>
-      ) : (
-        <>
-          {!user?.isOnboarded && <Route path="/onboarding" component={Onboarding} />}
-          <Route path="/" component={Home} />
-          <Route path="/providers" component={Providers} />
-          <Route path="/health-journal" component={HealthJournal} />
-          <Route path="/medical-records" component={MedicalRecords} />
-          <Route path="/appointments" component={Appointments} />
-          <Route path="/messages" component={Messages} />
-          {user?.role === "provider" && (
-            <Route path="/provider-dashboard" component={ProviderDashboard} />
-          )}
-          {user?.role === "admin" && (
-            <Route path="/admin" component={AdminDashboard} />
-          )}
-          <Route path="/onboarding" component={Onboarding} />
-        </>
-      )}
-      <Route component={NotFound} />
+      <Route path="/provider-dashboard" component={ProviderDashboard} />
+      <Route path="/provider/patient/:patientId">
+        {(params) => <PatientReadings patientId={params.patientId} />}
+      </Route>
+      <Route path="/admin" component={AdminDashboard} />
+      <Route path="/onboarding" component={Onboarding} />
+      <Route component={AuthenticatedRoutes} />
     </Switch>
   );
 }
@@ -68,7 +70,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router />
+        <ErrorBoundary>
+          <Router />
+        </ErrorBoundary>
       </TooltipProvider>
     </QueryClientProvider>
   );

@@ -31,6 +31,7 @@ export const userRoleEnum = pgEnum("user_role", ["patient", "provider", "admin"]
 export const appointmentStatusEnum = pgEnum("appointment_status", ["scheduled", "confirmed", "completed", "cancelled"]);
 export const messageStatusEnum = pgEnum("message_status", ["sent", "delivered", "read"]);
 export const recordTypeEnum = pgEnum("record_type", ["lab_result", "prescription", "imaging", "consultation_note", "other"]);
+export const careRelationshipStatusEnum = pgEnum("care_relationship_status", ["active", "pending", "ended"]);
 
 // User storage table
 export const users = pgTable("users", {
@@ -169,6 +170,26 @@ export const providerReviews = pgTable("provider_reviews", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Care relationships — many-to-many between patients and providers.
+// Gates who can message whom, see whose biometrics, and start video calls with whom.
+export const careRelationships = pgTable(
+  "care_relationships",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    patientId: varchar("patient_id").notNull().references(() => patientProfiles.id, { onDelete: "cascade" }),
+    providerId: varchar("provider_id").notNull().references(() => providerProfiles.id, { onDelete: "cascade" }),
+    status: careRelationshipStatusEnum("status").default("active").notNull(),
+    // Who initiated the connection. Useful for audit and future request flows.
+    initiatedBy: varchar("initiated_by").notNull(),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => [
+    index("idx_care_rel_patient").on(table.patientId),
+    index("idx_care_rel_provider").on(table.providerId),
+  ],
+);
+
 // Relations
 export const usersRelations = relations(users, ({ one }) => ({
   patientProfile: one(patientProfiles, {
@@ -190,6 +211,7 @@ export const patientProfilesRelations = relations(patientProfiles, ({ one, many 
   appointments: many(appointments),
   medicalRecords: many(medicalRecords),
   reviews: many(providerReviews),
+  careRelationships: many(careRelationships),
 }));
 
 export const providerProfilesRelations = relations(providerProfiles, ({ one, many }) => ({
@@ -199,6 +221,7 @@ export const providerProfilesRelations = relations(providerProfiles, ({ one, man
   }),
   appointments: many(appointments),
   reviews: many(providerReviews),
+  careRelationships: many(careRelationships),
 }));
 
 export const healthJournalEntriesRelations = relations(healthJournalEntries, ({ one }) => ({
@@ -249,15 +272,26 @@ export const medicalRecordsRelations = relations(medicalRecords, ({ one }) => ({
 export const providerReviewsRelations = relations(providerReviews, ({ one }) => ({
   patient: one(patientProfiles, {
     fields: [providerReviews.patientId],
-    references: [providerReviews.id],
+    references: [patientProfiles.id],
   }),
   provider: one(providerProfiles, {
     fields: [providerReviews.providerId],
-    references: [providerReviews.id],
+    references: [providerProfiles.id],
   }),
   appointment: one(appointments, {
     fields: [providerReviews.appointmentId],
     references: [appointments.id],
+  }),
+}));
+
+export const careRelationshipsRelations = relations(careRelationships, ({ one }) => ({
+  patient: one(patientProfiles, {
+    fields: [careRelationships.patientId],
+    references: [patientProfiles.id],
+  }),
+  provider: one(providerProfiles, {
+    fields: [careRelationships.providerId],
+    references: [providerProfiles.id],
   }),
 }));
 
@@ -323,3 +357,4 @@ export type InsertMedicalRecord = z.infer<typeof insertMedicalRecordSchema>;
 export type MedicalRecord = typeof medicalRecords.$inferSelect;
 export type InsertProviderReview = z.infer<typeof insertProviderReviewSchema>;
 export type ProviderReview = typeof providerReviews.$inferSelect;
+export type CareRelationship = typeof careRelationships.$inferSelect;

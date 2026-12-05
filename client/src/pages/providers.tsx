@@ -41,8 +41,61 @@ export default function Providers() {
 
   const { data: providers = [], isLoading, refetch } = useQuery({
     queryKey: ["/api/providers/search", filters],
+    queryFn: async () => {
+      // Build URL with filters as query params (not URL segments).
+      // The default queryFn does queryKey.join("/") which would put the filter
+      // object after the URL and crash the request. Skip "all" sentinels.
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value && value !== "all") params.set(key, String(value));
+      }
+      const url = `/api/providers/search${params.toString() ? `?${params}` : ""}`;
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res.json();
+    },
     enabled: !!user,
   });
+
+  // Fetch the patient's existing connections so each card knows whether the
+  // patient is already connected to that provider. Only relevant for patients.
+  const { data: myConnections = [] } = useQuery({
+    queryKey: ["/api/connections/me"],
+    queryFn: async () => {
+      const res = await fetch("/api/connections/me", { credentials: "include" });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res.json();
+    },
+    enabled: !!user && user.role === "patient",
+  });
+
+  const connectedProviderIds = new Set(
+    (myConnections as any[]).map((c) => c.providerId)
+  );
+
+  const connectMutation = useMutation({
+    mutationFn: async (providerId: string) => {
+      await apiRequest("POST", "/api/connections", { providerId });
+    },
+    onSuccess: () => {
+      toast({
+        title: "Connected!",
+        description: "You can now message and video call this provider.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/connections/me"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Couldn't connect",
+        description: error?.message || "Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleConnect = (provider: any) => {
+    connectMutation.mutate(provider.id);
+  };
 
   const appointmentForm = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentFormSchema),
@@ -187,6 +240,8 @@ export default function Providers() {
                 <ProviderCard
                   key={provider.id}
                   provider={provider}
+                  isConnected={connectedProviderIds.has(provider.id)}
+                  onConnect={() => handleConnect(provider)}
                   onBookAppointment={() => handleBookAppointment(provider)}
                   onSendMessage={() => handleSendMessage(provider)}
                 />

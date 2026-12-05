@@ -68,9 +68,9 @@ const languages = [
 
 export default function CulturalFilters({ onFiltersChange, isLoading }: CulturalFiltersProps) {
   const [filters, setFilters] = useState({
-    specialty: "",
-    culturalBackground: "",
-    language: "",
+    specialty: "all",
+    culturalBackground: "all",
+    language: "all",
     location: "",
   });
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
@@ -78,25 +78,25 @@ export default function CulturalFilters({ onFiltersChange, isLoading }: Cultural
   const updateFilter = (key: string, value: string) => {
     const newFilters = { ...filters, [key]: value };
     setFilters(newFilters);
-    
-    // Update active filters display
+
+    // Update active filters display — exclude the "all" sentinel and empty strings.
     const newActiveFilters = Object.entries(newFilters)
-      .filter(([_, val]) => val !== "")
+      .filter(([_, val]) => val !== "" && val !== "all")
       .map(([key, val]) => `${key}: ${val}`);
     setActiveFilters(newActiveFilters);
-    
+
     onFiltersChange(newFilters);
   };
 
   const clearFilter = (filterKey: string) => {
-    updateFilter(filterKey, "");
+    updateFilter(filterKey, "all");
   };
 
   const clearAllFilters = () => {
     const clearedFilters = {
-      specialty: "",
-      culturalBackground: "",
-      language: "",
+      specialty: "all",
+      culturalBackground: "all",
+      language: "all",
       location: "",
     };
     setFilters(clearedFilters);
@@ -126,7 +126,7 @@ export default function CulturalFilters({ onFiltersChange, isLoading }: Cultural
                 <SelectValue placeholder="All Specialties" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Specialties</SelectItem>
+                <SelectItem value="all">All Specialties</SelectItem>
                 {specialties.map((specialty) => (
                   <SelectItem key={specialty} value={specialty}>
                     {specialty}
@@ -145,7 +145,7 @@ export default function CulturalFilters({ onFiltersChange, isLoading }: Cultural
                 <SelectValue placeholder="All Backgrounds" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Backgrounds</SelectItem>
+                <SelectItem value="all">All Backgrounds</SelectItem>
                 {culturalBackgrounds.map((background) => (
                   <SelectItem key={background} value={background}>
                     {background}
@@ -164,7 +164,7 @@ export default function CulturalFilters({ onFiltersChange, isLoading }: Cultural
                 <SelectValue placeholder="All Languages" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Languages</SelectItem>
+                <SelectItem value="all">All Languages</SelectItem>
                 {languages.map((language) => (
                   <SelectItem key={language} value={language}>
                     {language}

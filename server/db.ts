@@ -1,9 +1,14 @@
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from "ws";
+import pg from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from "@shared/schema";
 
-neonConfig.webSocketConstructor = ws;
+// `pg` is CommonJS-only, so we import the default and destructure Pool.
+// Works with local Postgres, Railway Postgres, Neon Postgres (standard
+// connection string), or any PG-compatible DB. The previous Neon-serverless
+// (WebSocket) driver was incompatible with local Postgres and any non-Neon
+// production host.
+
+const { Pool } = pg;
 
 if (!process.env.DATABASE_URL) {
   throw new Error(
@@ -12,4 +17,5 @@ if (!process.env.DATABASE_URL) {
 }
 
 export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-export const db = drizzle({ client: pool, schema });
+export const db = drizzle(pool, { schema });
+

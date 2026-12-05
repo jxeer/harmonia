@@ -7,6 +7,7 @@ import {
   messages,
   medicalRecords,
   providerReviews,
+  careRelationships,
   type User,
   type UpsertUser,
   type PatientProfile,
@@ -23,9 +24,11 @@ import {
   type InsertMedicalRecord,
   type ProviderReview,
   type InsertProviderReview,
+  type CareRelationship,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, like, or, sql, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 export type CreateUser = {
   email: string;
@@ -100,6 +103,13 @@ export interface IStorage {
     totalProviders: number;
     totalAppointments: number;
   }>;
+
+  // Care relationships (patient ↔ provider)
+  getCareRelationshipsForPatient(patientId: string): Promise<(CareRelationship & { provider: ProviderProfile & { user: User } })[]>;
+  getCareRelationshipsForProvider(providerId: string): Promise<(CareRelationship & { patient: PatientProfile & { user: User } })[]>;
+  findCareRelationship(patientId: string, providerId: string): Promise<CareRelationship | undefined>;
+  createCareRelationship(relationship: { patientId: string; providerId: string; initiatedBy: string }): Promise<CareRelationship>;
+  endCareRelationship(id: string): Promise<CareRelationship | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -254,22 +264,26 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAppointments(userId: string, role: "patient" | "provider"): Promise<(Appointment & { patient: PatientProfile & { user: User }, provider: ProviderProfile & { user: User } })[]> {
-    const userProfile = role === "patient" 
+    const userProfile = role === "patient"
       ? await this.getPatientProfile(userId)
       : await this.getProviderProfile(userId);
 
     if (!userProfile) return [];
 
+    // Alias the users table so we can join it twice — once for the patient's
+    // user record and once for the provider's user record. Using `{ users: users }`
+    // inline causes Drizzle to include table metadata in the result rows, which
+    // breaks JSON serialization.
+    const patientUsers = alias(users, "patient_user");
+    const providerUsers = alias(users, "provider_user");
+
     const results = await db
       .select()
       .from(appointments)
       .innerJoin(patientProfiles, eq(appointments.patientId, patientProfiles.id))
+      .innerJoin(patientUsers, eq(patientProfiles.userId, patientUsers.id))
       .innerJoin(providerProfiles, eq(appointments.providerId, providerProfiles.id))
-      .innerJoin(users, eq(patientProfiles.userId, users.id))
-      .innerJoin(
-        { providerUsers: users },
-        eq(providerProfiles.userId, sql`${users.id}`)
-      )
+      .innerJoin(providerUsers, eq(providerProfiles.userId, providerUsers.id))
       .where(
         role === "patient"
           ? eq(appointments.patientId, userProfile.id)
@@ -281,26 +295,27 @@ export class DatabaseStorage implements IStorage {
       ...result.appointments,
       patient: {
         ...result.patient_profiles,
-        user: result.users,
+        user: result.patient_user,
       },
       provider: {
         ...result.provider_profiles,
-        user: result.providerUsers,
+        user: result.provider_user,
       },
     }));
   }
 
   async getAppointmentById(id: string): Promise<(Appointment & { patient: PatientProfile & { user: User }, provider: ProviderProfile & { user: User } }) | undefined> {
+    // Alias users twice so we can join it to both patientProfiles and providerProfiles.
+    const patientUsers = alias(users, "patient_user");
+    const providerUsers = alias(users, "provider_user");
+
     const [result] = await db
       .select()
       .from(appointments)
       .innerJoin(patientProfiles, eq(appointments.patientId, patientProfiles.id))
+      .innerJoin(patientUsers, eq(patientProfiles.userId, patientUsers.id))
       .innerJoin(providerProfiles, eq(appointments.providerId, providerProfiles.id))
-      .innerJoin(users, eq(patientProfiles.userId, users.id))
-      .innerJoin(
-        { providerUsers: users },
-        eq(providerProfiles.userId, sql`${users.id}`)
-      )
+      .innerJoin(providerUsers, eq(providerProfiles.userId, providerUsers.id))
       .where(eq(appointments.id, id));
 
     if (!result) return undefined;
@@ -309,11 +324,11 @@ export class DatabaseStorage implements IStorage {
       ...result.appointments,
       patient: {
         ...result.patient_profiles,
-        user: result.users,
+        user: result.patient_user,
       },
       provider: {
         ...result.provider_profiles,
-        user: result.providerUsers,
+        user: result.provider_user,
       },
     };
   }
@@ -337,11 +352,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getMessages(userId1: string, userId2: string): Promise<(Message & { sender: User, receiver: User })[]> {
+    // Alias the users table to join it twice (once for sender, once for receiver)
+    // without returning circular table metadata in the rows.
+    const receiverUsers = alias(users, "receiver");
+
     const results = await db
       .select()
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
-      .innerJoin({ receiver: users }, eq(messages.receiverId, sql`${users.id}`))
+      .innerJoin(receiverUsers, eq(messages.receiverId, receiverUsers.id))
       .where(
         or(
           and(eq(messages.senderId, userId1), eq(messages.receiverId, userId2)),
@@ -358,12 +377,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getRecentMessages(userId: string): Promise<(Message & { sender: User, receiver: User })[]> {
-    // Get the most recent message with each unique contact
+    // Alias the users table so sender and receiver both come back as plain user rows.
+    const receiverUsers = alias(users, "receiver");
+
     const results = await db
       .select()
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
-      .innerJoin({ receiver: users }, eq(messages.receiverId, sql`${users.id}`))
+      .innerJoin(receiverUsers, eq(messages.receiverId, receiverUsers.id))
       .where(
         or(eq(messages.senderId, userId), eq(messages.receiverId, userId))
       )
@@ -570,6 +591,90 @@ export class DatabaseStorage implements IStorage {
       totalProviders: totalProviders.count,
       totalAppointments: totalAppointments.count,
     };
+  }
+
+  // Care relationships — patients ↔ providers
+  async getCareRelationshipsForPatient(patientId: string): Promise<(CareRelationship & { provider: ProviderProfile & { user: User } })[]> {
+    // Alias users so we can join it once for the provider user and not collide
+    // with any potential future join to the patient user.
+    const providerUsers = alias(users, "provider_user");
+
+    const results = await db
+      .select()
+      .from(careRelationships)
+      .innerJoin(providerProfiles, eq(careRelationships.providerId, providerProfiles.id))
+      .innerJoin(providerUsers, eq(providerProfiles.userId, providerUsers.id))
+      .where(
+        and(
+          eq(careRelationships.patientId, patientId),
+          eq(careRelationships.status, "active")
+        )
+      )
+      .orderBy(desc(careRelationships.createdAt));
+
+    return results.map((r) => ({
+      ...r.care_relationships,
+      provider: {
+        ...r.provider_profiles,
+        user: r.provider_user,
+      },
+    }));
+  }
+
+  async getCareRelationshipsForProvider(providerId: string): Promise<(CareRelationship & { patient: PatientProfile & { user: User } })[]> {
+    const patientUsers = alias(users, "patient_user");
+
+    const results = await db
+      .select()
+      .from(careRelationships)
+      .innerJoin(patientProfiles, eq(careRelationships.patientId, patientProfiles.id))
+      .innerJoin(patientUsers, eq(patientProfiles.userId, patientUsers.id))
+      .where(
+        and(
+          eq(careRelationships.providerId, providerId),
+          eq(careRelationships.status, "active")
+        )
+      )
+      .orderBy(desc(careRelationships.createdAt));
+
+    return results.map((r) => ({
+      ...r.care_relationships,
+      patient: {
+        ...r.patient_profiles,
+        user: r.patient_user,
+      },
+    }));
+  }
+
+  async findCareRelationship(patientId: string, providerId: string): Promise<CareRelationship | undefined> {
+    const [rel] = await db
+      .select()
+      .from(careRelationships)
+      .where(
+        and(
+          eq(careRelationships.patientId, patientId),
+          eq(careRelationships.providerId, providerId)
+        )
+      )
+      .limit(1);
+    return rel;
+  }
+
+  async createCareRelationship(relationship: { patientId: string; providerId: string; initiatedBy: string }): Promise<CareRelationship> {
+    const [created] = await db
+      .insert(careRelationships)
+      .values(relationship)
+      .returning();
+    return created;
+  }
+
+  async endCareRelationship(id: string): Promise<CareRelationship | undefined> {
+    const [updated] = await db
+      .update(careRelationships)
+      .set({ status: "ended", updatedAt: new Date() })
+      .where(eq(careRelationships.id, id))
+      .returning();
+    return updated;
   }
 }
 

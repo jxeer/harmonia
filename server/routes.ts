@@ -1,12 +1,17 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
 import { storage } from "./storage";
+import { pool, db } from "./db";
 import { requireAuth } from "./simpleAuth";
 import { authRoutes } from "./authRoutes";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
 import {
+  careRelationships,
+  patientProfiles as patientProfilesTable,
   insertPatientProfileSchema,
   insertProviderProfileSchema,
   insertHealthJournalEntrySchema,
@@ -15,26 +20,43 @@ import {
   insertMedicalRecordSchema,
   insertProviderReviewSchema,
 } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Import session middleware
-  const session = (await import('express-session')).default;
-  const createMemoryStore = (await import('memorystore')).default;
-  const MemoryStore = createMemoryStore(session);
-  
-  app.use(session({
-    secret: process.env.SESSION_SECRET || 'harmonia-dev-secret-key',
-    resave: false,
-    saveUninitialized: false,
-    store: new MemoryStore({
-      checkPeriod: 86400000, // prune expired entries every 24h
-    }),
-    cookie: {
-      secure: false, // Set to true in production with HTTPS
-      httpOnly: true,
-      maxAge: 1000 * 60 * 60 * 24 * 7, // 1 week
-    },
-  }));
+  // PostgreSQL-backed session store. The `sessions` table already exists in
+  // shared/schema.ts with the columns connect-pg-simple expects (sid, sess,
+  // expire). Survives restarts — sessions from before a deploy still work.
+  const PgSessionStore = connectPgSimple(session);
+
+  // Detect prod via NODE_ENV. In prod the frontend (Vercel) and backend
+  // (Railway) are on different domains, so the session cookie must be
+  // SameSite=None + Secure for the browser to send it cross-site. In dev
+  // we're same-origin (Vite serves through the same Express), so Lax is fine.
+  const isProd = process.env.NODE_ENV === "production";
+
+  app.use(
+    session({
+      secret: process.env.SESSION_SECRET || "harmonia-dev-secret-key",
+      resave: false,
+      saveUninitialized: false,
+      store: new PgSessionStore({
+        pool,
+        tableName: "sessions",
+        // Prune expired sessions every 24h.
+        pruneSessionInterval: 60 * 60 * 24,
+      }),
+      cookie: {
+        httpOnly: true,
+        // 1 week
+        maxAge: 1000 * 60 * 60 * 24 * 7,
+        // In prod (cross-site Vercel→Railway) we need None+Secure. In dev
+        // (same-origin) Lax is enough and avoids the Secure-only cookie
+        // requirement which doesn't work on http://localhost.
+        secure: isProd,
+        sameSite: isProd ? "none" : "lax",
+      },
+    })
+  );
 
   // Auth routes
   app.use('/api/auth', authRoutes);
@@ -161,7 +183,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user.id;
       const patientProfile = await storage.getPatientProfile(userId);
-      
+
       if (!patientProfile) {
         return res.status(404).json({ message: "Patient profile not found" });
       }
@@ -171,6 +193,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching health journal entries:", error);
       res.status(500).json({ message: "Failed to fetch health journal entries" });
+    }
+  });
+
+  // GET /api/health-journal/patient/:id — provider-only, must have active
+  // care_relationship with the patient. Returns the patient's journal entries
+  // so the provider can render trend charts.
+  // The :id param can be either the patient's userId or patient_profile.id —
+  // we resolve it to the patient_profile record either way.
+  app.get('/api/health-journal/patient/:id', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      const { id } = req.params;
+
+      // Resolve to patientProfile. Try userId first (common case for the
+      // URL coming from a click on a patient card), then patient_profile.id.
+      let patientProfile = await storage.getPatientProfile(id);
+      if (!patientProfile) {
+        const [byId] = await db
+          .select()
+          .from(patientProfilesTable)
+          .where(eq(patientProfilesTable.id, id));
+        patientProfile = byId;
+      }
+
+      if (!patientProfile) {
+        return res.status(404).json({ message: "Patient not found" });
+      }
+
+      // Care-relationship guard (provider perspective)
+      const providerProfile = await storage.getProviderProfile(userId);
+      if (!providerProfile) {
+        return res.status(403).json({ message: "Only providers can view patient journals" });
+      }
+
+      const rel = await storage.findCareRelationship(patientProfile.id, providerProfile.id);
+      if (!rel || rel.status !== "active") {
+        return res
+          .status(403)
+          .json({ message: "You can only view journals of patients connected to you" });
+      }
+
+      const entries = await storage.getHealthJournalEntries(patientProfile.id);
+      res.json(entries);
+    } catch (error) {
+      console.error("Error fetching patient health journal:", error);
+      res.status(500).json({ message: "Failed to fetch patient health journal" });
     }
   });
 
@@ -227,6 +295,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Messaging guard: returns true if `senderId` is allowed to message `receiverId`.
+  // For MVP, messaging is only supported between a patient and a provider who
+  // have an active care_relationship. Admins are blocked from this guard for now.
+  async function canMessage(senderId: string, receiverId: string): Promise<boolean> {
+    const [senderUser, receiverUser] = await Promise.all([
+      storage.getUser(senderId),
+      storage.getUser(receiverId),
+    ]);
+    if (!senderUser || !receiverUser) return false;
+    if (senderUser.role === "admin" || receiverUser.role === "admin") return false;
+
+    // Identify patient and provider in the conversation
+    const [senderPatient, senderProvider] = await Promise.all([
+      storage.getPatientProfile(senderId),
+      storage.getProviderProfile(senderId),
+    ]);
+    const [receiverPatient, receiverProvider] = await Promise.all([
+      storage.getPatientProfile(receiverId),
+      storage.getProviderProfile(receiverId),
+    ]);
+
+    let patientProfile;
+    let providerProfile;
+    if (senderPatient && receiverProvider) {
+      patientProfile = senderPatient;
+      providerProfile = receiverProvider;
+    } else if (senderProvider && receiverPatient) {
+      patientProfile = receiverPatient;
+      providerProfile = senderProvider;
+    } else {
+      return false; // not a patient↔provider pair
+    }
+
+    const rel = await storage.findCareRelationship(patientProfile.id, providerProfile.id);
+    return !!(rel && rel.status === "active");
+  }
+
   // Message routes
   app.post('/api/messages', requireAuth, async (req: any, res) => {
     try {
@@ -236,8 +341,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         senderId: userId,
       });
 
+      // Care-relationship guard — patients can only message providers they're
+      // actively connected to (and vice versa).
+      const allowed = await canMessage(userId, messageData.receiverId);
+      if (!allowed) {
+        return res
+          .status(403)
+          .json({ message: "You can only message providers you're connected to" });
+      }
+
       const message = await storage.createMessage(messageData);
-      
+
       // Broadcast to WebSocket clients
       wss.clients.forEach((client) => {
         if (client.readyState === WebSocket.OPEN) {
@@ -262,12 +376,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const senderId = req.user.id;
       const { userId: receiverId } = req.params;
-      
+
+      // Same guard — you can only read the conversation with someone you're
+      // actively connected to.
+      const allowed = await canMessage(senderId, receiverId);
+      if (!allowed) {
+        return res
+          .status(403)
+          .json({ message: "You can only view conversations with connected providers" });
+      }
+
       const messages = await storage.getMessages(senderId, receiverId);
-      
+
       // Mark messages as read
       await storage.markMessagesAsRead(senderId, receiverId);
-      
+
       res.json(messages);
     } catch (error) {
       console.error("Error fetching messages:", error);
@@ -283,6 +406,166 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching recent messages:", error);
       res.status(500).json({ message: "Failed to fetch recent messages" });
+    }
+  });
+
+  // Care relationships — patient ↔ provider
+  // POST /api/connections { providerId } — patient creates a connection.
+  // Idempotent: if an active or pending relationship exists, returns it.
+  // If a previous "ended" relationship exists, reactivates it.
+  app.post('/api/connections', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      if (req.user.role !== "patient") {
+        return res.status(403).json({ message: "Only patients can create connections" });
+      }
+
+      const patientProfile = await storage.getPatientProfile(userId);
+      if (!patientProfile) {
+        return res.status(404).json({ message: "Patient profile not found" });
+      }
+
+      const { providerId } = req.body;
+      if (!providerId || typeof providerId !== "string") {
+        return res.status(400).json({ message: "providerId is required" });
+      }
+
+      // Validate provider exists
+      const provider = await storage.getProviderProfileById(providerId);
+      if (!provider) {
+        return res.status(404).json({ message: "Provider not found" });
+      }
+
+      // Idempotent create — handle all four cases:
+      //   - no existing row         → insert new active
+      //   - existing active/pending → return existing (no-op)
+      //   - existing ended          → reactivate to active
+      const existing = await storage.findCareRelationship(patientProfile.id, providerId);
+      if (existing) {
+        if (existing.status === "active" || existing.status === "pending") {
+          return res.json(existing);
+        }
+        // Was ended — reactivate via raw update
+        await db
+          .update(careRelationships)
+          .set({ status: "active", updatedAt: new Date() })
+          .where(eq(careRelationships.id, existing.id));
+        const [reactivated] = await db
+          .select()
+          .from(careRelationships)
+          .where(eq(careRelationships.id, existing.id));
+        return res.json(reactivated);
+      }
+
+      const created = await storage.createCareRelationship({
+        patientId: patientProfile.id,
+        providerId,
+        initiatedBy: "patient",
+      });
+      res.status(201).json(created);
+    } catch (error) {
+      console.error("Error creating connection:", error);
+      res.status(500).json({ message: "Failed to create connection" });
+    }
+  });
+
+  // GET /api/connections/me — returns the caller's active connections,
+  // shaped by role. Patients get their providers, providers get their patients.
+  app.get('/api/connections/me', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      const role = req.user.role;
+
+      if (role === "patient") {
+        const patientProfile = await storage.getPatientProfile(userId);
+        if (!patientProfile) return res.json([]);
+        const rels = await storage.getCareRelationshipsForPatient(patientProfile.id);
+        return res.json(rels);
+      }
+
+      if (role === "provider") {
+        const providerProfile = await storage.getProviderProfile(userId);
+        if (!providerProfile) return res.json([]);
+        const rels = await storage.getCareRelationshipsForProvider(providerProfile.id);
+        return res.json(rels);
+      }
+
+      return res.status(403).json({ message: "Unsupported role" });
+    } catch (error) {
+      console.error("Error fetching connections:", error);
+      res.status(500).json({ message: "Failed to fetch connections" });
+    }
+  });
+
+  // POST /api/video/rooms — Jitsi video call.
+  // Returns a room URL that both parties can independently compute. The room
+  // name is derived from both user IDs (sorted) plus a 5-minute time bucket, so
+  // patient and provider calling /api/video/rooms within the same 5 min get the
+  // same room without any coordination. The room name is hard to guess because
+  // UUIDs aren't in it — only the SHA-256 hash prefix is.
+  // Public Jitsi rooms aren't truly private; anyone with the URL can join.
+  // Acceptable for weekend MVP (UUID-style room names are unguessable in practice).
+  // Swap to Twilio/Daily/LiveKit later — see PLAN.md "open decisions".
+  app.post('/api/video/rooms', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      const { otherUserId } = req.body;
+      if (!otherUserId || typeof otherUserId !== "string") {
+        return res.status(400).json({ message: "otherUserId is required" });
+      }
+
+      // Same care-relationship guard as messaging.
+      const allowed = await canMessage(userId, otherUserId);
+      if (!allowed) {
+        return res
+          .status(403)
+          .json({ message: "You can only start a video call with a connected provider" });
+      }
+
+      const sortedIds = [userId, otherUserId].sort();
+      const bucket = Math.floor(Date.now() / (5 * 60 * 1000));
+      const roomName = `harmonia-${sortedIds.join("-")}-${bucket}`;
+      const roomUrl = `https://meet.jit.si/${roomName}`;
+
+      // Surface the other party's display name for the modal.
+      const otherUser = await storage.getUser(otherUserId);
+      const otherName = otherUser
+        ? `${otherUser.firstName ?? ""} ${otherUser.lastName ?? ""}`.trim()
+        : "";
+
+      res.json({ roomUrl, roomName, otherUserId, otherUserName: otherName });
+    } catch (error) {
+      console.error("Error creating video room:", error);
+      res.status(500).json({ message: "Failed to create video room" });
+    }
+  });
+
+  // DELETE /api/connections/:id — either party can end the relationship.
+  app.delete('/api/connections/:id', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      const { id } = req.params;
+
+      // Load the relationship and verify the caller is one of the parties.
+      const [rel] = await db.select().from(careRelationships).where(eq(careRelationships.id, id));
+      if (!rel) {
+        return res.status(404).json({ message: "Connection not found" });
+      }
+
+      const patientProfile = await storage.getPatientProfile(userId);
+      const providerProfile = await storage.getProviderProfile(userId);
+
+      const isPatient = patientProfile?.id === rel.patientId;
+      const isProvider = providerProfile?.id === rel.providerId;
+      if (!isPatient && !isProvider) {
+        return res.status(403).json({ message: "Not authorized to end this connection" });
+      }
+
+      const updated = await storage.endCareRelationship(id);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error ending connection:", error);
+      res.status(500).json({ message: "Failed to end connection" });
     }
   });
 

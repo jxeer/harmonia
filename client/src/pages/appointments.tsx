@@ -120,8 +120,8 @@ export default function Appointments() {
 
   const getFilteredAppointments = (appointmentList: Appointment[]) => {
     return appointmentList.filter((apt) => {
-      const matchesStatus = filterStatus === "" || apt.status === filterStatus;
-      const matchesType = filterType === "" || apt.type === filterType;
+      const matchesStatus = filterStatus === "all" || filterStatus === "" || apt.status === filterStatus;
+      const matchesType = filterType === "all" || filterType === "" || apt.type === filterType;
       return matchesStatus && matchesType;
     });
   };
@@ -253,26 +253,26 @@ export default function Appointments() {
                   <SelectTrigger className="w-full md:w-48 border-cream focus:ring-golden focus:border-golden">
                     <SelectValue placeholder="All Statuses" />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">All Statuses</SelectItem>
-                    <SelectItem value="scheduled">Scheduled</SelectItem>
-                    <SelectItem value="confirmed">Confirmed</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
-                  </SelectContent>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="scheduled">Scheduled</SelectItem>
+                  <SelectItem value="confirmed">Confirmed</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
                 </Select>
                 
                 <Select onValueChange={setFilterType} value={filterType}>
                   <SelectTrigger className="w-full md:w-48 border-cream focus:ring-golden focus:border-golden">
                     <SelectValue placeholder="All Types" />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">All Types</SelectItem>
-                    <SelectItem value="consultation">Consultation</SelectItem>
-                    <SelectItem value="follow-up">Follow-up</SelectItem>
-                    <SelectItem value="check-up">Check-up</SelectItem>
-                    <SelectItem value="wellness">Wellness Visit</SelectItem>
-                  </SelectContent>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="consultation">Consultation</SelectItem>
+                  <SelectItem value="follow-up">Follow-up</SelectItem>
+                  <SelectItem value="check-up">Check-up</SelectItem>
+                  <SelectItem value="wellness">Wellness Visit</SelectItem>
+                </SelectContent>
                 </Select>
               </div>
               

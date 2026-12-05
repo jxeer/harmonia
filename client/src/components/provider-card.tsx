@@ -1,6 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Star, Video, Phone, MessageSquare } from "lucide-react";
+import { Star, Video, Phone, MessageSquare, Calendar, CheckCircle2, UserPlus } from "lucide-react";
 import { Link } from "wouter";
 
 interface ProviderCardProps {
@@ -24,11 +24,13 @@ interface ProviderCardProps {
       profileImageUrl?: string;
     };
   };
+  isConnected?: boolean;
+  onConnect?: () => void;
   onBookAppointment?: () => void;
   onSendMessage?: () => void;
 }
 
-export default function ProviderCard({ provider, onBookAppointment, onSendMessage }: ProviderCardProps) {
+export default function ProviderCard({ provider, isConnected, onConnect, onBookAppointment, onSendMessage }: ProviderCardProps) {
   const rating = parseFloat(provider.rating || "0");
   const fullStars = Math.floor(rating);
   const hasHalfStar = rating % 1 >= 0.5;
@@ -117,14 +119,32 @@ export default function ProviderCard({ provider, onBookAppointment, onSendMessag
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3">
-              <Button 
+              {isConnected ? (
+                <Button
+                  disabled
+                  variant="outline"
+                  className="border-vitality text-vitality px-6 py-2 rounded-xl flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Connected
+                </Button>
+              ) : (
+                <Button
+                  onClick={onConnect}
+                  className="bg-vitality hover:bg-vitality-light text-white px-6 py-2 rounded-xl transition-all flex items-center gap-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Connect
+                </Button>
+              )}
+              <Button
                 onClick={onBookAppointment}
                 className="bg-golden hover:bg-golden-dark text-white px-6 py-2 rounded-xl transition-all flex items-center gap-2"
               >
                 <Calendar className="w-4 h-4" />
                 Book Appointment
               </Button>
-              <Button 
+              <Button
                 variant="outline"
                 className="border border-golden text-golden hover:bg-golden hover:text-white px-6 py-2 rounded-xl transition-all"
               >
@@ -132,10 +152,11 @@ export default function ProviderCard({ provider, onBookAppointment, onSendMessag
                   View Profile
                 </Link>
               </Button>
-              <Button 
+              <Button
                 variant="outline"
                 onClick={onSendMessage}
-                className="border border-cream text-warm-brown hover:bg-cream px-6 py-2 rounded-xl transition-all flex items-center gap-2"
+                disabled={!isConnected}
+                className="border border-cream text-warm-brown hover:bg-cream disabled:opacity-50 disabled:hover:bg-transparent px-6 py-2 rounded-xl transition-all flex items-center gap-2"
               >
                 <MessageSquare className="w-4 h-4" />
                 Message

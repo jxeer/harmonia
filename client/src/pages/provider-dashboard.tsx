@@ -1,17 +1,19 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import Navigation from "@/components/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
-import { 
-  BarChart3, 
-  Calendar, 
-  MessageSquare, 
-  Users, 
-  Star, 
+import VideoCall from "@/components/video-call";
+import {
+  BarChart3,
+  Calendar,
+  MessageSquare,
+  Users,
+  Star,
   TrendingUp,
   Clock,
   Heart,
@@ -64,6 +66,10 @@ interface Message {
 export default function ProviderDashboard() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("overview");
+  const [videoCall, setVideoCall] = useState<{
+    otherUserId: string;
+    otherUserName: string;
+  } | null>(null);
 
   const { data: analytics } = useQuery({
     queryKey: ["/api/provider/analytics"],
@@ -77,6 +83,16 @@ export default function ProviderDashboard() {
 
   const { data: messages = [] } = useQuery({
     queryKey: ["/api/messages"],
+    enabled: !!user && user.role === "provider",
+  });
+
+  const { data: myPatients = [] } = useQuery({
+    queryKey: ["/api/connections/me"],
+    queryFn: async () => {
+      const res = await fetch("/api/connections/me", { credentials: "include" });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res.json();
+    },
     enabled: !!user && user.role === "provider",
   });
 
@@ -200,7 +216,7 @@ export default function ProviderDashboard() {
           <TabsContent value="overview">
             <div className="grid lg:grid-cols-3 gap-8">
               {/* Today's Schedule */}
-              <div className="lg:col-span-2">
+              <div className="lg:col-span-2 space-y-6">
                 <Card className="bg-white rounded-3xl shadow-lg border-0">
                   <CardHeader>
                     <CardTitle className="text-2xl font-bold text-golden-dark flex items-center gap-2">
@@ -248,6 +264,86 @@ export default function ProviderDashboard() {
                             </div>
                           </div>
                         ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Active patients */}
+                <Card className="bg-white rounded-3xl shadow-lg border-0">
+                  <CardHeader>
+                    <CardTitle className="text-2xl font-bold text-golden-dark flex items-center gap-2">
+                      <Users className="w-6 h-6" />
+                      Your Active Patients ({myPatients.length})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {myPatients.length === 0 ? (
+                      <div className="text-center py-8">
+                        <Users className="w-12 h-12 text-warm-brown/30 mx-auto mb-4" />
+                        <p className="text-warm-brown">
+                          No active patients yet — they'll show up here once a patient connects with you.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid md:grid-cols-2 gap-4">
+                        {myPatients.map((conn: any) => {
+                          const patient = conn.patient;
+                          if (!patient?.user) return null;
+                          return (
+                            <div
+                              key={conn.id}
+                              className="bg-cream rounded-2xl p-4 flex items-center gap-3"
+                            >
+                              {patient.user.profileImageUrl ? (
+                                <img
+                                  src={patient.user.profileImageUrl}
+                                  alt={patient.user.firstName}
+                                  className="w-12 h-12 rounded-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-12 h-12 rounded-full bg-sunset-gradient flex items-center justify-center">
+                                  <span className="text-white text-sm font-bold">
+                                    {patient.user.firstName[0]}
+                                    {patient.user.lastName[0]}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-golden-dark truncate">
+                                  {patient.user.firstName} {patient.user.lastName}
+                                </p>
+                                {patient.culturalBackground && (
+                                  <p className="text-xs text-warm-brown truncate">
+                                    {patient.culturalBackground}
+                                    {patient.primaryLanguage && ` · ${patient.primaryLanguage}`}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-1 flex-shrink-0">
+                                <Link href={`/provider/patient/${patient.user.id}`}>
+                                  <Button size="sm" variant="outline" className="border-cream text-warm-brown hover:bg-cream">
+                                    <TrendingUp className="w-3 h-3 mr-1" />
+                                    Trends
+                                  </Button>
+                                </Link>
+                                <Button
+                                  size="sm"
+                                  onClick={() =>
+                                    setVideoCall({
+                                      otherUserId: patient.user.id,
+                                      otherUserName: `${patient.user.firstName} ${patient.user.lastName}`,
+                                    })
+                                  }
+                                  className="bg-vitality hover:bg-vitality-light text-white"
+                                >
+                                  <Video className="w-3 h-3 mr-1" />
+                                  Call
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </CardContent>
@@ -506,13 +602,22 @@ export default function ProviderDashboard() {
           <CardContent className="p-8 text-white text-center">
             <h3 className="text-2xl font-bold mb-4">Your Cultural Impact</h3>
             <p className="text-lg text-white/90 max-w-2xl mx-auto">
-              You're making a difference by providing culturally competent care. Your understanding of diverse 
-              backgrounds and healing traditions creates a safe space where patients feel truly seen and heard. 
+              You're making a difference by providing culturally competent care. Your understanding of diverse
+              backgrounds and healing traditions creates a safe space where patients feel truly seen and heard.
               Keep fostering trust through cultural sensitivity and holistic healing approaches.
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {videoCall && (
+        <VideoCall
+          open={!!videoCall}
+          onOpenChange={(o) => !o && setVideoCall(null)}
+          otherUserId={videoCall.otherUserId}
+          otherUserName={videoCall.otherUserName}
+        />
+      )}
     </div>
   );
 }
