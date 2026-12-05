@@ -7,17 +7,34 @@
 //   - 3 provider users + provider profiles (priya, marcus, amelia)
 //   - 1 active care_relationship between test@example.com and priya
 //
-// All four accounts use password "password123" so you can sign in immediately.
+// Passwords:
+//   - If SEED_PASSWORD env var is set, all demo users get that password.
+//   - Otherwise a random password is generated and printed to the seed log
+//     (one place: Railway deploy logs). Don't bake a predictable password
+//     into the binary; pre-beta invited testers should be told the password
+//     out-of-band.
 
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import { pool } from "./db";
+
+function generatePassword(): string {
+  // URL-safe base64, 12 chars (~72 bits of entropy). Easy to copy/paste.
+  return crypto.randomBytes(9).toString("base64url");
+}
 
 async function main() {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    const passwordHash = await bcrypt.hash("password123", 10);
+    const seedPassword = process.env.SEED_PASSWORD || generatePassword();
+    if (!process.env.SEED_PASSWORD) {
+      console.log(
+        "[seed] DEMO PASSWORD (no SEED_PASSWORD set, generated one): " + seedPassword
+      );
+    }
+    const passwordHash = await bcrypt.hash(seedPassword, 10);
 
     // Users
     const users = [
@@ -29,10 +46,15 @@ async function main() {
     ];
 
     for (const u of users) {
+      // Upsert: keep the existing user row but always refresh the password
+      // hash so the value printed by this seed run is actually the one
+      // that works for login.
       await client.query(
         `INSERT INTO users (email, password_hash, first_name, last_name, role, is_onboarded, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, true, NOW(), NOW())
-         ON CONFLICT (email) DO NOTHING`,
+         ON CONFLICT (email) DO UPDATE
+           SET password_hash = EXCLUDED.password_hash,
+               updated_at = NOW()`,
         [u.email, passwordHash, u.first, u.last, u.role]
       );
     }
