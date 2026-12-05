@@ -137,8 +137,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Provider search
-  app.get('/api/providers/search', requireAuth, async (req, res) => {
+  // Provider search — public so the landing page can show featured providers
+  // without requiring auth. (We don't expose sensitive data on this route.)
+  app.get('/api/providers/search', async (req, res) => {
     try {
       const { specialty, culturalBackground, language, location } = req.query;
       
