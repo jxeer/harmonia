@@ -168,12 +168,18 @@ All API endpoints are in `server/routes.ts`.
 See `PLAN.md` for the running list. Highlights:
 
 - **Jitsi video** — public room URLs, anyone with the link can join. Acceptable for MVP; swap to Twilio/Daily/LiveKit with a BAA for HIPAA.
-- **No CSRF protection** — `SameSite=None` is the only CSRF mitigation. Fine for MVP since all state-changing endpoints require a session.
-- **WebSocket auth** — `userId` is currently trusted from the client. Tighten to session-cookie auth before opening to the public.
+- **CSRF posture** — we rely on `SameSite=None; Secure` cookies (set automatically in production). Combined with the fact that all 15 state-changing endpoints require an active session and the API isn't reachable cross-origin from arbitrary sites (`Access-Control-Allow-Origin` is locked to `FRONTEND_ORIGIN`), the practical attack surface is small. If we ever open the API to a different frontend domain, add `csurf` or a double-submit-cookie pattern.
 - **Medical records uploads** — UI uses GCS pipeline but no GCS credentials are configured in prod. Disabled.
 - **No tests** — only smoke scripts. Add Playwright + Vitest before scaling the team.
 - **Single Postgres** — no backups, no read replicas. Fine for MVP, needs design before HIPAA.
 - **No email/notifications** — no reminders, no verification emails, no password reset.
+
+### What's been hardened (pre-beta)
+
+- WebSocket reads `userId` from the session cookie (rejected if missing).
+- Rate limits: 10 auth attempts / 15min / IP, 5 signups / hr / IP, 30 connection requests / hr / user.
+- Health checks: `/healthz` (liveness), `/readyz` (DB round-trip).
+- Demo-user passwords are random + logged on each seed run unless `SEED_PASSWORD` env var pins them.
 
 ## License
 MIT
