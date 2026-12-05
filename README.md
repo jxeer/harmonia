@@ -181,5 +181,19 @@ See `PLAN.md` for the running list. Highlights:
 - Health checks: `/healthz` (liveness), `/readyz` (DB round-trip).
 - Demo-user passwords are random + logged on each seed run unless `SEED_PASSWORD` env var pins them.
 
+### Backing up the database
+
+Railway Postgres isn't backed up by default. To snapshot before risky changes:
+
+```bash
+# Pull DATABASE_URL from Railway (requires `railway` CLI linked to your project)
+railway run -- pg_dump --no-owner --clean -Fc > backup-$(date +%F).dump
+
+# Restore (drop and recreate the public schema first)
+pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" backup-2026-12-05.dump
+```
+
+For scheduled backups, run the same `pg_dump` from GitHub Actions on a cron. Example workflow: `.github/workflows/backup.yml` — schedule `cron: '0 5 * * *'`, install Postgres client, run `pg_dump $DATABASE_URL > backup.sql`, upload artifact.
+
 ## License
 MIT
