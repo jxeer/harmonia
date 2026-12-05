@@ -67,6 +67,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
   app.use('/api/auth', authRoutes);
 
+  // Liveness + readiness — used by Railway health checks and uptime monitors.
+  // Liveness: process is up. Readiness: can talk to Postgres.
+  app.get('/healthz', (_req, res) => res.status(200).send('ok'));
+  app.get('/readyz', async (_req, res) => {
+    try {
+      // Round-trip the DB. If this hangs >2s, the service is unhealthy.
+      await pool.query('SELECT 1');
+      res.status(200).json({ status: "ready", db: "ok" });
+    } catch (err) {
+      res.status(503).json({ status: "not_ready", db: "fail" });
+    }
+  });
+
   // Patient profile routes
   app.post('/api/patient/onboarding', requireAuth, async (req: any, res) => {
     try {
