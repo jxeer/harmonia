@@ -232,6 +232,35 @@ export function BiometricsView({
     );
   };
 
+  const handleExportServerCsv = async () => {
+    // Fetch the server-generated CSV. The server already filters to the
+    // current patient's own journal entries (no cross-tenant access).
+    try {
+      const res = await fetch("/api/health-journal/export.csv", {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        toast({ title: "Export failed", variant: "destructive" });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const cd = res.headers.get("Content-Disposition") ?? "";
+      const match = cd.match(/filename="?([^";]+)"?/);
+      a.download = match?.[1] ?? "harmonia-health-journal.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast({ title: "Export downloaded" });
+    } catch (error) {
+      console.error("Export failed", error);
+      toast({ title: "Export failed", variant: "destructive" });
+    }
+  };
+
   const handleExportCsv = () => {
     const header = 'date,time,category,value,timing_or_detail,status,note';
     const rows = readings.map((r) => {
@@ -315,7 +344,7 @@ export function BiometricsView({
           </button>
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={handleExportServerCsv}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm font-medium text-[#562033] bg-[#F4E7EB] hover:bg-[#EAD5DC] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
