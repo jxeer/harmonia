@@ -34,32 +34,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // we're same-origin (Vite serves through the same Express), so Lax is fine.
   const isProd = process.env.NODE_ENV === "production";
 
-  app.use(
-    session({
-      secret: process.env.SESSION_SECRET || "harmonia-dev-secret-key",
-      resave: false,
-      saveUninitialized: false,
-      store: new PgSessionStore({
-        pool,
-        tableName: "sessions",
-        // Prune expired sessions every 24h.
-        pruneSessionInterval: 60 * 60 * 24,
-      }),
-      cookie: {
-        httpOnly: true,
-        // 1 week
-        maxAge: 1000 * 60 * 60 * 24 * 7,
-        // In prod (cross-site Vercel→Railway) we need None+Secure. In dev
-        // (same-origin) Lax is enough and avoids the Secure-only cookie
-        // requirement which doesn't work on http://localhost.
-        secure: isProd,
-        sameSite: isProd ? "none" : "lax",
-        // Trust the X-Forwarded-Proto header from the Railway edge so
-        // cookies are marked Secure when the original request was HTTPS.
-        proxy: true,
-      },
-    })
-  );
+  // Build session middleware once so we can also invoke it on the WebSocket
+  // upgrade request (Express middleware doesn't run for ws upgrades).
+  const sessionMiddleware = session({
+    secret: process.env.SESSION_SECRET || "harmonia-dev-secret-key",
+    resave: false,
+    saveUninitialized: false,
+    store: new PgSessionStore({
+      pool,
+      tableName: "sessions",
+      // Prune expired sessions every 24h.
+      pruneSessionInterval: 60 * 60 * 24,
+    }),
+    cookie: {
+      httpOnly: true,
+      // 1 week
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+      // In prod (cross-site Vercel→Railway) we need None+Secure. In dev
+      // (same-origin) Lax is enough and avoids the Secure-only cookie
+      // requirement which doesn't work on http://localhost.
+      secure: isProd,
+      sameSite: isProd ? "none" : "lax",
+      // Trust the X-Forwarded-Proto header from the Railway edge so
+      // cookies are marked Secure when the original request was HTTPS.
+      proxy: true,
+    },
+  });
+
+  app.use(sessionMiddleware);
 
   // Auth routes
   app.use('/api/auth', authRoutes);
@@ -787,27 +789,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const httpServer = createServer(app);
 
-  // WebSocket server for real-time messaging
+  // WebSocket server for real-time messaging.
+  // Auth comes from the session cookie, NOT from any client-claimed message.
+  // We run the same session middleware on the upgrade request — if there's
+  // no valid session we close the socket with code 1008 (policy violation).
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
   wss.on('connection', (ws, req) => {
-    console.log('New WebSocket connection');
-
-    ws.on('message', (message) => {
-      try {
-        const data = JSON.parse(message.toString());
-        
-        if (data.type === 'auth') {
-          // Store user ID on connection for message routing
-          (ws as any).userId = data.userId;
-        }
-      } catch (error) {
-        console.error('Error parsing WebSocket message:', error);
+    // Run session middleware on the upgrade request. It writes
+    // req.session (and req.session.userId for logged-in users).
+    sessionMiddleware(req as any, {} as any, () => {
+      const userId = (req as any).session?.userId as string | undefined;
+      if (!userId) {
+        ws.close(1008, "Authentication required");
+        return;
       }
+      (ws as any).userId = userId;
+      // Now wire message handling — userId is trusted (came from the session,
+      // not from the client). Any message without a known shape is ignored.
+      ws.on('message', (message) => {
+        try {
+          const data = JSON.parse(message.toString());
+          if (data?.type === "ping") {
+            // Heartbeat — keep connection alive through Railway's proxy.
+            ws.send(JSON.stringify({ type: "pong" }));
+          }
+        } catch {
+          // Ignore malformed messages silently.
+        }
+      });
     });
 
     ws.on('close', () => {
-      console.log('WebSocket connection closed');
+      // no-op — cleanup if needed later
     });
   });
 
