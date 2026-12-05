@@ -1,0 +1,142 @@
+// Idempotent seed for the Railway Postgres instance.
+// Runs on every deploy via `npm start`; safe because every insert is guarded
+// by ON CONFLICT (or NOT EXISTS for tables without unique constraints).
+//
+// Creates:
+//   - 1 patient user (test@example.com) + patient profile
+//   - 3 provider users + provider profiles (priya, marcus, amelia)
+//   - 1 active care_relationship between test@example.com and priya
+//
+// All four accounts use password "password123" so you can sign in immediately.
+
+import bcrypt from "bcrypt";
+import { pool } from "./db";
+
+async function main() {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const passwordHash = await bcrypt.hash("password123", 10);
+
+    // Users
+    const users = [
+      { email: "test@example.com", first: "Test", last: "User", role: "patient" },
+      { email: "priya@example.com", first: "Priya", last: "Sharma", role: "provider" },
+      { email: "marcus@example.com", first: "Marcus", last: "Johnson", role: "provider" },
+      { email: "amelia@example.com", first: "Amelia", last: "Rodriguez", role: "provider" },
+    ];
+
+    for (const u of users) {
+      await client.query(
+        `INSERT INTO users (email, password_hash, first_name, last_name, role, is_onboarded, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, true, NOW(), NOW())
+         ON CONFLICT (email) DO NOTHING`,
+        [u.email, passwordHash, u.first, u.last, u.role]
+      );
+    }
+
+    // Patient profile for test user
+    await client.query(
+      `INSERT INTO patient_profiles (user_id, gender, cultural_background, primary_language, created_at, updated_at)
+       SELECT id, 'female', 'South Asian', 'English', NOW(), NOW()
+       FROM users WHERE email = 'test@example.com'
+       ON CONFLICT (user_id) DO NOTHING`
+    );
+
+    // Provider profiles
+    const providers = [
+      {
+        email: "priya@example.com",
+        specialty: "Family Medicine",
+        location: "San Francisco, CA",
+        cultural: ["South Asian", "Hindu"],
+        languages: ["English", "Hindi", "Punjabi"],
+        bio: "Family physician focused on culturally responsive primary care for South Asian and immigrant communities.",
+        approach: "I honor patients' cultural and family context as part of their care.",
+        telehealth: true,
+        in_person: true,
+        rating: "4.80",
+        reviewCount: 24,
+      },
+      {
+        email: "marcus@example.com",
+        specialty: "Mental Health",
+        location: "Atlanta, GA",
+        cultural: ["African American", "Caribbean"],
+        languages: ["English"],
+        bio: "Therapist specializing in intergenerational trauma and culturally attuned mental health care for Black patients.",
+        approach: "Mental health care should reflect your lived experience and cultural reality.",
+        telehealth: true,
+        in_person: false,
+        rating: "4.70",
+        reviewCount: 18,
+      },
+      {
+        email: "amelia@example.com",
+        specialty: "OB/GYN",
+        location: "New York, NY",
+        cultural: ["Hispanic/Latino", "Mediterranean"],
+        languages: ["English", "Spanish", "Portuguese"],
+        bio: "OB/GYN partnering with patients on pregnancy, reproductive health, and women's wellness across cultures.",
+        approach: "Every patient deserves to be heard in their preferred language and cultural frame.",
+        telehealth: true,
+        in_person: true,
+        rating: "4.90",
+        reviewCount: 31,
+      },
+    ];
+
+    for (const p of providers) {
+      await client.query(
+        `INSERT INTO provider_profiles (
+           user_id, specialty, cultural_backgrounds, languages_spoken, location,
+           bio, cultural_competency_statement, telehealth, in_person,
+           rating, review_count, subscription_tier, is_verified, created_at, updated_at
+         )
+         SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'premium', true, NOW(), NOW()
+         FROM users WHERE email = $1
+         ON CONFLICT (user_id) DO NOTHING`,
+        [
+          p.email,
+          p.specialty,
+          p.cultural,
+          p.languages,
+          p.location,
+          p.bio,
+          p.approach,
+          p.telehealth,
+          p.in_person,
+          p.rating,
+          p.reviewCount,
+        ]
+      );
+    }
+
+    // Care relationship: test patient ↔ Priya (active)
+    // care_relationships has no unique constraint, so use NOT EXISTS
+    await client.query(
+      `INSERT INTO care_relationships (patient_id, provider_id, status, initiated_by, created_at, updated_at)
+       SELECT
+         (SELECT id FROM patient_profiles WHERE user_id = (SELECT id FROM users WHERE email = 'test@example.com')),
+         (SELECT id FROM provider_profiles WHERE user_id = (SELECT id FROM users WHERE email = 'priya@example.com')),
+         'active', 'patient', NOW(), NOW()
+       WHERE NOT EXISTS (
+         SELECT 1 FROM care_relationships cr
+         WHERE cr.patient_id = (SELECT id FROM patient_profiles WHERE user_id = (SELECT id FROM users WHERE email = 'test@example.com'))
+           AND cr.provider_id = (SELECT id FROM provider_profiles WHERE user_id = (SELECT id FROM users WHERE email = 'priya@example.com'))
+       )`
+    );
+
+    await client.query("COMMIT");
+    console.log("[seed] ✓ complete");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    console.error("[seed] failed:", e);
+    process.exitCode = 1;
+  } finally {
+    client.release();
+  }
+}
+
+main().then(() => process.exit(process.exitCode ?? 0));
