@@ -1,9 +1,28 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { hashPassword, verifyPassword, requireAuth } from './simpleAuth';
 import { storage } from './storage';
 
 const router = express.Router();
+
+// Per-IP rate limit on auth attempts. Credential stuffing mitigation.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,        // 15 minutes
+  limit: 10,                        // 10 attempts / 15min / IP
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many attempts. Try again in a few minutes.' },
+});
+
+// Tighter limit on signup to prevent spam account creation.
+const signupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,        // 1 hour
+  limit: 5,                         // 5 signups / hour / IP
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many accounts created from this address. Try again later.' },
+});
 
 // Validation schemas
 const signupSchema = z.object({
@@ -20,7 +39,7 @@ const loginSchema = z.object({
 });
 
 // Sign up
-router.post('/signup', async (req, res) => {
+router.post('/signup', signupLimiter, async (req, res) => {
   try {
     const { email, password, firstName, lastName, role } = signupSchema.parse(req.body);
 
@@ -56,7 +75,7 @@ router.post('/signup', async (req, res) => {
 });
 
 // Sign in
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   try {
     const { email, password } = loginSchema.parse(req.body);
 
