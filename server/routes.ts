@@ -430,11 +430,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Per-user rate limit on connection creation. Keeps patients from
+  // spam-connecting every provider in the directory.
+  const connectionsLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req: any) => req.user?.id ?? req.ip ?? "anon",
+    message: { message: "Too many connection requests. Try again later." },
+  });
+
   // Care relationships — patient ↔ provider
   // POST /api/connections { providerId } — patient creates a connection.
   // Idempotent: if an active or pending relationship exists, returns it.
   // If a previous "ended" relationship exists, reactivates it.
-  app.post('/api/connections', requireAuth, async (req: any, res) => {
+  app.post('/api/connections', requireAuth, connectionsLimiter, async (req: any, res) => {
     try {
       const userId = req.user.id;
       if (req.user.role !== "patient") {
