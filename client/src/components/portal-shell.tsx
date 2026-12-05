@@ -68,6 +68,10 @@ export function PortalShell() {
   const { data: providerRows = [] } = useQuery({
     queryKey: ["/api/providers/search"],
     queryFn: async () => {
+      // Always fetch the full list and let ProvidersView filter client-side
+      // — the dataset is small (≤50 providers) and the UI lets users combine
+      // multiple filters at once. The server endpoint also accepts the same
+      // filter params if you want to push filtering server-side later.
       const res = await fetch("/api/providers/search", { credentials: "include" });
       if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
       return res.json();
