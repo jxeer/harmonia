@@ -410,6 +410,8 @@ export function PortalShell() {
         unreadMessageCount={unreadMessageCount}
         accessibility={accessibility}
         onUpdateAccessibility={updateAccessibility}
+        user={user}
+        onOpenSettings={() => setLocation("/settings")}
       >
         {activeTab === "overview" && (
           <DashboardView

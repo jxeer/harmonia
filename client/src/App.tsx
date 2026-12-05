@@ -14,6 +14,7 @@ import Onboarding from "@/pages/onboarding";
 import ProviderDashboard from "@/pages/provider-dashboard";
 import AdminDashboard from "@/pages/admin-dashboard";
 import PatientReadings from "@/pages/patient-readings";
+import Settings from "@/pages/settings";
 
 function AuthenticatedRoutes() {
   const { user } = useAuth();
@@ -60,6 +61,7 @@ function Router() {
       </Route>
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/onboarding" component={Onboarding} />
+      <Route path="/settings" component={Settings} />
       <Route component={AuthenticatedRoutes} />
     </Switch>
   );

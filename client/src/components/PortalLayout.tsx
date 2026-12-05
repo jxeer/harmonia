@@ -4,7 +4,6 @@ import {
   Calendar,
   Eye,
   FileText,
-  Home,
   LayoutDashboard,
   Menu,
   MessageSquare,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import {AccessibilitySettings, PortalTab} from '../types/harmonia';
 import {HarmoniaMark} from './HarmoniaMark';
+import {LogOut} from 'lucide-react';
 
 interface PortalLayoutProps {
   activeTab: PortalTab;
@@ -24,6 +24,13 @@ interface PortalLayoutProps {
   unreadMessageCount: number;
   accessibility: AccessibilitySettings;
   onUpdateAccessibility: (next: Partial<AccessibilitySettings>) => void;
+  user?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    role?: string;
+    email?: string;
+  } | null;
+  onOpenSettings?: () => void;
   children: ReactNode;
 }
 
@@ -72,6 +79,8 @@ export function PortalLayout({
   unreadMessageCount,
   accessibility,
   onUpdateAccessibility,
+  user,
+  onOpenSettings,
   children,
 }: PortalLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -205,27 +214,38 @@ export function PortalLayout({
         </div>
       </nav>
 
-      {/* Patient Profile & Return to Public Site */}
+      {/* Patient Profile & Sign Out */}
       <div className="p-4 border-t border-[#E4D9CF] space-y-3">
-        <div className="flex items-center gap-3">
-          <div
-            aria-hidden="true"
-            className="w-10 h-10 rounded-lg bg-[#F4E7EB] text-[#562033] font-semibold text-sm flex items-center justify-center shrink-0"
-          >
-            EM
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-[#ECE2D7] transition-colors text-left cursor-pointer"
+        >
+          <div className="relative shrink-0">
+            <div
+              aria-hidden="true"
+              className="w-10 h-10 rounded-lg bg-[#F4E7EB] text-[#562033] font-semibold text-sm flex items-center justify-center"
+            >
+              {(user?.firstName?.[0] ?? "U").toUpperCase()}
+            </div>
+            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-[#3D7B5F] rounded-full ring-2 ring-[#FFFCF9]" />
           </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#1F181A] truncate">Elena Morales</p>
-            <p className="text-xs text-[#5C5053] truncate">Patient · English / Spanish</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-[#1F181A] truncate">
+              {user ? `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email : "Signed in"}
+            </p>
+            <p className="text-xs text-[#5C5053] truncate capitalize">
+              {user?.role ?? ""}{user?.role ? " · " : ""}View settings
+            </p>
           </div>
-        </div>
+        </button>
         <button
           type="button"
           onClick={onBackToLanding}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 min-h-[40px] text-xs font-medium text-[#5C5053] hover:text-[#1F181A] bg-[#F4EDE6] hover:bg-[#ECE2D7] border border-[#E4D9CF] rounded-lg transition-colors cursor-pointer"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 min-h-[40px] text-sm font-semibold text-[#562033] bg-[#F4E7EB] hover:bg-[#ECD9E1] border border-[#E4D9CF] rounded-lg transition-colors cursor-pointer"
         >
-          <Home className="w-3.5 h-3.5" aria-hidden="true" />
-          Return to Public Overview
+          <LogOut className="w-4 h-4" aria-hidden="true" />
+          Sign out
         </button>
       </div>
     </div>

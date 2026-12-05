@@ -74,7 +74,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       const profile = await storage.createPatientProfile(profileData);
-      
+
       // Mark user as onboarded
       await storage.upsertUser({
         id: userId,
@@ -89,11 +89,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/patient/profile', requireAuth, async (req: any, res) => {
+    try {
+      const userId = req.user.id;
+      const profile = await storage.getPatientProfile(userId);
+      if (!profile) {
+        return res.status(404).json({ message: "Patient profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error fetching patient profile:", error);
+      res.status(500).json({ message: "Failed to fetch patient profile" });
+    }
+  });
+
   app.put('/api/patient/profile', requireAuth, async (req: any, res) => {
     try {
       const userId = req.user.id;
       const profileData = insertPatientProfileSchema.partial().parse(req.body);
-      
+
       const profile = await storage.updatePatientProfile(userId, profileData);
       res.json(profile);
     } catch (error) {
