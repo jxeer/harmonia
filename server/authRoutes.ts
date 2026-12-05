@@ -108,16 +108,21 @@ router.get('/user', requireAuth, async (req, res) => {
   }
 });
 
-// Logout
-router.post('/logout', (req, res) => {
-  req.session.destroy((err) => {
-    if (err) {
-      console.error("Logout error:", err);
-      return res.status(500).json({ message: "Could not log out" });
-    }
-    res.clearCookie('connect.sid');
-    res.json({ message: "Logged out successfully" });
+  // Logout — accept any method so direct navigation (window.location.href
+  // = "/api/auth/logout") works. After destroying the session, redirect to
+  // /login so the browser lands somewhere useful.
+  router.all('/logout', (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        console.error("Logout error:", err);
+        return res.status(500).json({ message: "Could not log out" });
+      }
+      res.clearCookie('connect.sid');
+      if (req.method === "POST") {
+        return res.json({ message: "Logged out successfully" });
+      }
+      res.redirect("/login");
+    });
   });
-});
 
 export { router as authRoutes };
