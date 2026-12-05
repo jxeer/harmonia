@@ -383,10 +383,17 @@ export function PortalShell() {
     window.dispatchEvent(new Event("focus"));
   };
 
-  const unreadMessageCount = uiConversations.reduce(
-    (sum, c) => sum + c.unreadCount,
-    0
-  );
+  const unreadMessageCount = useMemo(() => {
+    // Count messages received (not sent) and not yet read across all
+    // conversations. Computed from the cached `/api/messages` list
+    // (which is updated in real time by the WS client when new messages
+    // arrive), so the badge reflects the live state.
+    const me = user?.id;
+    if (!me || !Array.isArray(messagesData)) return 0;
+    return (messagesData as any[]).filter(
+      (m) => m.receiverId === me && !m.isRead
+    ).length;
+  }, [messagesData, user?.id]);
 
   const handleCancelAppointment = async (id: string) => {
     const res = await fetch(`/api/appointments/${id}`, {
