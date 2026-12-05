@@ -54,6 +54,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // requirement which doesn't work on http://localhost.
         secure: isProd,
         sameSite: isProd ? "none" : "lax",
+        // Trust the X-Forwarded-Proto header from the Railway edge so
+        // cookies are marked Secure when the original request was HTTPS.
+        proxy: true,
       },
     })
   );

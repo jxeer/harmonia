@@ -3,6 +3,10 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
+// Trust the Railway edge proxy so secure cookies and rate-limited session
+// handling work correctly. With this, `req.secure` reflects the original
+// client protocol (https) instead of the proxy-to-app hop (http).
+app.set("trust proxy", 1);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 

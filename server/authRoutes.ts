@@ -77,7 +77,16 @@ router.post('/login', async (req, res) => {
 
     // Return user without password hash
     const { passwordHash: _, ...userWithoutPassword } = user;
-    res.json({ user: userWithoutPassword });
+
+    // Explicit save + log any session-store errors (e.g. bad DB schema,
+    // missing sessions table). Without this, save failures are silent.
+    req.session.save((err) => {
+      if (err) {
+        console.error("[login] session save failed:", err);
+        return res.status(500).json({ message: "Session save failed" });
+      }
+      res.json({ user: userWithoutPassword });
+    });
   } catch (error) {
     console.error("Login error:", error);
     if (error instanceof z.ZodError) {
