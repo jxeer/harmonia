@@ -113,15 +113,41 @@ export function LandingPage({
         >
           <div className="max-w-[1320px] mx-auto px-6 lg:px-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-              {/* Left Copy Column */}
-              <div className="lg:col-span-6 flex flex-col justify-center py-2">
-                {/* Eyebrow — hidden on mobile so the hero reads image → title → rest */}
-                <p className="hidden lg:block text-sm font-semibold text-[#9E4535] tracking-normal mb-4">
-                  Culturally competent healthcare &amp; continuous monitoring
-                </p>
-                <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold tracking-tight text-[#1F181A] leading-[1.1] balance-text mb-6">
-                  Care that honors your language, culture, and daily life.
-                </h1>
+              {/* Mobile flow: eyebrow (hidden) → title → image → description → buttons → trust.
+                  Desktop flow: eyebrow + title + description + buttons + trust (left col) |
+                  image (right col). Achieved by giving each grid item its own mobile
+                  `order-N` and using grid placement on lg to put the body back in col 1. */}
+              <p className="hidden lg:block lg:col-span-6 lg:order-1 text-sm font-semibold text-[#9E4535] tracking-normal mb-4">
+                Culturally competent healthcare &amp; continuous monitoring
+              </p>
+
+              <h1 className="order-1 lg:order-2 lg:col-span-6 font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold tracking-tight text-[#1F181A] leading-[1.1] balance-text mb-6">
+                Care that honors your language, culture, and daily life.
+              </h1>
+
+              <div className="order-2 lg:order-5 lg:col-start-7 lg:col-span-6 flex">
+                <div className="relative w-full rounded-2xl overflow-hidden border border-[#DFD2C6] bg-[#ECE2D7] min-h-[340px] lg:min-h-[460px]">
+                  <img
+                    src={HERO_IMAGE_URL}
+                    alt="A culturally diverse clinician listening attentively to a smiling patient in a warm, sunlit consultation room"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full lg:h-full object-cover object-center"
+                  />
+                  {/* Quote overlay — strong gradient + drop shadow + solid panel
+                      at the very bottom for legibility against bright image areas. */}
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1E1317] via-[#1E1317]/70 to-transparent p-6 sm:p-8 pt-24">
+                    <p className="text-sm sm:text-base font-medium text-white max-w-md leading-snug drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+                      “When my doctor understood how my family cooks and celebrates, managing my
+                      blood sugar stopped feeling like a battle.”
+                    </p>
+                    <p className="text-xs text-[#F6C4B0] mt-2 font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+                      Elena Morales · Type 2 Diabetes Care Plan · San Francisco
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="order-3 lg:order-3 lg:col-span-6 lg:col-start-1 lg:row-start-2 flex flex-col justify-center py-2">
                 <p className="text-base sm:text-lg text-[#5C5053] leading-relaxed max-w-xl mb-8">
                   Connect with verified clinicians who understand your background, upload day-to-day
                   blood sugar and blood pressure readings, and stay supported with secure messaging
@@ -166,29 +192,6 @@ export function LandingPage({
                     <Eye className="w-4 h-4 text-[#6E2B42]" aria-hidden="true" />
                     WCAG AA accessible
                   </span>
-                </div>
-              </div>
-
-              {/* Right Visual Column */}
-              <div className="order-first lg:order-none lg:col-span-6 flex">
-                <div className="relative w-full rounded-2xl overflow-hidden border border-[#DFD2C6] bg-[#ECE2D7] min-h-[340px] lg:min-h-[460px]">
-                  <img
-                    src={HERO_IMAGE_URL}
-                    alt="A culturally diverse clinician listening attentively to a smiling patient in a warm, sunlit consultation room"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full lg:h-full object-cover object-center"
-                  />
-                  {/* Quote overlay — strong gradient + drop shadow + solid panel
-                      at the very bottom for legibility against bright image areas. */}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1E1317] via-[#1E1317]/70 to-transparent p-6 sm:p-8 pt-24">
-                    <p className="text-sm sm:text-base font-medium text-white max-w-md leading-snug drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
-                      “When my doctor understood how my family cooks and celebrates, managing my
-                      blood sugar stopped feeling like a battle.”
-                    </p>
-                    <p className="text-xs text-[#F6C4B0] mt-2 font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
-                      Elena Morales · Type 2 Diabetes Care Plan · San Francisco
-                    </p>
-                  </div>
                 </div>
               </div>
             </div>
