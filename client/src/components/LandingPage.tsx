@@ -115,7 +115,8 @@ export function LandingPage({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
               {/* Left Copy Column */}
               <div className="lg:col-span-6 flex flex-col justify-center py-2">
-                <p className="text-sm font-semibold text-[#9E4535] tracking-normal mb-4">
+                {/* Eyebrow — hidden on mobile so the hero reads image → title → rest */}
+                <p className="hidden lg:block text-sm font-semibold text-[#9E4535] tracking-normal mb-4">
                   Culturally competent healthcare &amp; continuous monitoring
                 </p>
                 <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold tracking-tight text-[#1F181A] leading-[1.1] balance-text mb-6">
