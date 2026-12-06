@@ -169,7 +169,7 @@ export function LandingPage({
               </div>
 
               {/* Right Visual Column */}
-              <div className="lg:col-span-6 flex">
+              <div className="order-first lg:order-none lg:col-span-6 flex">
                 <div className="relative w-full rounded-2xl overflow-hidden border border-[#DFD2C6] bg-[#ECE2D7] min-h-[340px] lg:min-h-[460px]">
                   <img
                     src={HERO_IMAGE_URL}
