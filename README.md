@@ -6,7 +6,7 @@ Culturally-competent healthcare platform — patients find providers who speak t
 
 - **Frontend**: React 18 + TypeScript + Vite 5 + Tailwind CSS 3 (portal SPA)
 - **Backend**: Express 4 + TypeScript + Drizzle ORM + `pg` (PostgreSQL)
-- **Realtime**: raw WebSocket server for live message delivery
+- **Realtime**: raw WebSocket server for live message delivery (server reads `userId` from session cookie; frontend connects via `client/src/lib/ws.ts`)
 - **Sessions**: `express-session` + `connect-pg-simple` (Postgres-backed)
 - **Video**: Jitsi Meet iframe embed (free, no account) — vendor code isolated to `client/src/components/video-call.tsx` + `server/src/routes.ts:POST /api/video/rooms`
 - **Auth**: email + password (bcrypt), cookie sessions
@@ -72,12 +72,13 @@ Visit `http://localhost:5050`.
 2. **Settings → Root Directory**: `app`
 3. **Add a Postgres database** to the same project (canvas → + New → Database → PostgreSQL)
 4. **Variables** on the Express service:
-   ```
-   DATABASE_URL       = <auto-injected from Postgres reference>
-   SESSION_SECRET     = <openssl rand -hex 32>
-   NODE_ENV           = production
-   FRONTEND_ORIGIN    = https://<your-vercel-domain>.vercel.app
-   ```
+    ```
+    DATABASE_URL       = <auto-injected from Postgres reference>
+    SESSION_SECRET     = <openssl rand -hex 32>
+    NODE_ENV           = production
+    FRONTEND_ORIGIN    = https://<your-vercel-domain>.vercel.app
+    SEED_PASSWORD      = password123     <-- set this so demo accounts stay predictable
+    ```
 5. Deploy. The start script (`npm run db:push && node dist/seed.js && node dist/index.js`) was simplified — production uses:
    ```
    node dist/migrate.js && node dist/seed.js && NODE_ENV=production node dist/index.js
@@ -89,18 +90,19 @@ Visit `http://localhost:5050`.
 
 1. **New Project** → "Import Git Repository" → pick `jxeer/harmonia`
 2. `vercel.json` at repo root handles the rest:
-   ```json
-   {
-     "framework": "vite",
-     "buildCommand": "vite build",
-     "outputDirectory": "dist/public",
-     "rewrites": [
-       { "source": "/api/:path*", "destination": "https://<railway-url>/api/:path*" },
-       { "source": "/(.*)", "destination": "/index.html" }
-     ]
-   }
-   ```
+    ```json
+    {
+      "framework": "vite",
+      "buildCommand": "vite build",
+      "outputDirectory": "dist/public",
+      "rewrites": [
+        { "source": "/api/:path*", "destination": "https://<railway-url>/api/:path*" },
+        { "source": "/(.*)", "destination": "/index.html" }
+      ]
+    }
+    ```
 3. Update the `/api/:path*` rewrite destination to your actual Railway URL.
+4. **Set `VITE_WS_URL`** in Vercel project settings → Environment Variables to `wss://<railway-url>` (no trailing slash). The frontend WebSocket connects directly to Railway because Vercel doesn't proxy WS upgrades through the `/api/*` rewrite.
 
 The rewrites make the SPA think `/api/*` lives on the same origin as the static assets, so cookies (which are cross-site `SameSite=None; Secure`) work without any frontend code changes.
 

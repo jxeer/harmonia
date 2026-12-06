@@ -9,7 +9,7 @@ Same feature set as v0.1.0, with security, reliability, and UX hardening.
 ### Security
 - **WebSocket auth** — `userId` is now read from the session cookie on the upgrade request. Unauthenticated sockets are closed with code 1008.
 - **Rate limiting** — `express-rate-limit` mounted on `/api/auth/login` (10/15min/IP), `/api/auth/signup` (5/hr/IP), `POST /api/connections` (30/hr/user).
-- **Demo passwords** — Random + logged on each seed run, unless `SEED_PASSWORD` env var pins a known value.
+- **Demo passwords** — Random + logged on each seed run, unless `SEED_PASSWORD` env var pins a known value. **Action required for invited-tester demos**: set `SEED_PASSWORD=password123` in Railway env vars. Without it, every redeploy regenerates the demo passwords and breaks logins for the seeded test accounts.
 
 ### Reliability
 - **Health checks** — `/healthz` (liveness) and `/readyz` (DB-backed readiness) for Railway health monitoring.
